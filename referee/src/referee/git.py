@@ -58,11 +58,11 @@ def changed_paths(repo: Path, base: str, head: str) -> list[str]:
 
 
 def deleted_lines(repo: Path, commit: str, paths: tuple[str, ...]) -> set[str]:
-    """Every line ever deleted under paths in the history of commit."""
+    """Every line ever deleted under paths along the first-parent history of commit."""
     deleted = set()
     in_hunk = False
     log = git(
-        repo, "log", "--patch", "--unified=0", "--no-renames", "--diff-merges=first-parent",
+        repo, "log", "--first-parent", "--patch", "--unified=0", "--no-renames", "--diff-merges=first-parent",
         "--format=", commit, "--", *paths,
     )
     for line in log.splitlines():

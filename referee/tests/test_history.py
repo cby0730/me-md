@@ -47,3 +47,15 @@ def test_fact_deleted_in_a_merge_commit_cannot_come_back(vault: Vault) -> None:
     assert check_pull_request(vault.path, base, head, "muse/default") == [
         f"people/father.md:7 {FORGOTTEN}"
     ]
+
+
+def test_line_dropped_inside_a_branch_before_merging_was_never_on_main(vault: Vault) -> None:
+    cello = "- 2026-03 Started learning the cello #src/muse/default\n"
+    vault.commit({"people/father.md": FATHER + cello}, "muse/default")
+    vault.commit({"people/father.md": FATHER}, "muse/default")
+    vault.git("merge", "--no-ff", "--quiet", "--message", "Merge muse/default", "muse/default")
+    vault.git("branch", "--delete", "--force", "muse/default")
+    base = vault.main
+    head = vault.commit({"people/father.md": FATHER + cello}, "muse/default")
+
+    assert check_pull_request(vault.path, base, head, "muse/default") == []
