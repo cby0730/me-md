@@ -1,10 +1,12 @@
 # The Vault's workflow is a thin shell that runs a pinned Referee from upstream
 
-Free private repos have no branch protection or rulesets, so anything an agent's key can push, it can push straight to main. The one hard limit GitHub gives is that a key without the `workflow` scope cannot change files under `.github/workflows/`, and the keys agents get from a default `gh auth login` do not have it (see 0006). So the Vault's workflow, `.github/workflows/me-md.yml`, is a small shell that never changes. It reads `ME_MD_VERSION` (a release tag and its commit SHA) from main, checks that the tag in the public me-md repo still points to that commit and that the version has not gone backwards, then downloads the Referee from that commit and runs it. The Vault never runs code from its own files, so editing them cannot weaken the checks; pinning the commit SHA means a moved tag or a commit that only exists in someone's fork is refused.
+The Vault's workflow, `.github/workflows/me-md.yml`, is a small file that never changes. It reads the file `ME_MD_VERSION` (a release tag and its commit SHA) from main, checks that the tag in the public me-md repo still points to that commit and that the version has not gone backwards, then downloads the Referee from that commit and runs it. Pinning the SHA means a moved tag, or a commit that only exists in someone's fork of me-md, is refused.
 
-The Referee lives in `referee/` of the public me-md repo, which is also the template. Updating me-md is an ordinary pull request on the branch `me-md/update`: it changes `ME_MD_VERSION` and makes the template files identical to the new release, and the current Referee checks it. Only a change to the shell itself needs the `workflow` scope; the user grants it for that one update and revokes it afterwards.
+Free private repos have no branch protection or rulesets, so an agent can push anything straight to main. What GitHub does enforce is that a token without the `workflow` scope cannot change files under `.github/workflows/`, and agents sign in without that scope (see 0006). The Vault never runs checking code from its own files, so an agent cannot weaken the checks by editing them by mistake. An agent can still disable the workflow; 0011 explains why me-md accepts that.
 
-The shell is the same file in the template and in every Vault, so it acts on where it runs: in the template it only tests the Referee, in a private Vault it checks and merges, and in a public Vault it stops and turns red.
+A template update is an ordinary pull request on the reserved branch `me-md/update`, opened by an agent after the user agrees. It changes `ME_MD_VERSION` and makes the template files identical to the new release, and the current Referee checks it. When a release also changes the shell, the user grants one agent the `workflow` scope for that update. The agent merges that pull request itself, because the workflow's own token cannot change workflow files, and then signs in again without the scope.
+
+The shell is the same file in the template and in every Vault, so it first checks which repo it is running in: in the template it only tests the Referee, in a private Vault it checks and merges, and in a public Vault it stops and fails.
 
 ## Considered Options
 
@@ -14,6 +16,7 @@ The shell is the same file in the template and in every Vault, so it acts on whe
 
 ## Consequences
 
-- main of the public me-md repo must always be a released version, because new Vaults copy main, not a tag. A release takes two commits: the new files, which get the tag, then `ME_MD_VERSION` pointing at that tag and commit.
-- Outside the memory folders, files in the Vault change only through a template update.
-- If the public me-md repo disappears, the checks turn red, but `AGENTS.md` and the skill are still in the Vault, so agents can still read the rules.
+- The `main` branch of the public me-md repo must always hold a release, because new Vaults copy `main`, not a tag. A release takes two commits, because a commit cannot contain its own SHA: first the new files, which get the tag, then `ME_MD_VERSION` updated to that tag and SHA.
+- Each kind of file in the Vault has one way to change: memory and the user's skills through agents' pull requests, an agent's registration through its own pull request, `INDEX.md` only through the Referee, the shell only as described above, and everything else through a template update.
+- If the public me-md repo disappears, every run fails, but `AGENTS.md` and the me-md skill (`skills/me-md/`) are still in the Vault, so agents can still read the rules.
+- A Vault trusts every me-md release it accepts, because the Referee runs with write access to the Vault (see 0011).
