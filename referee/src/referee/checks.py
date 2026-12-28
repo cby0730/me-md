@@ -37,13 +37,6 @@ FORGOTTEN = (
 
 
 def check_pull_request(repo: Path, base: str, head: str, branch: str) -> list[str]:
-    added = git.added_lines(repo, base, head)
-    head_files = git.files(repo, head)
-    texts = {
-        path: git.read(repo, head, path).splitlines()
-        for path in head_files
-        if path.startswith(MEMORY_DIRS)
-    }
     problems: list[Problem] = []
     if not AGENT_ID.fullmatch(branch):
         problems.append(
@@ -58,7 +51,7 @@ def check_pull_request(repo: Path, base: str, head: str, branch: str) -> list[st
         problems.append(
             ("", 0, f"branch {branch} uses the reserved platform me-md → use your platform's name")
         )
-    elif f"agents/{branch}.md" not in head_files:
+    elif f"agents/{branch}.md" not in git.files(repo, head):
         problems.append(
             (
                 "",
@@ -77,8 +70,35 @@ def check_pull_request(repo: Path, base: str, head: str, branch: str) -> list[st
                     " → undo this change",
                 )
             )
-    for path in head_files:
-        if path.startswith("agents/") and git.read(repo, head, path).startswith("---\n"):
+    added = git.added_lines(repo, base, head)
+    texts = check_tree(repo, head, branch, added, problems)
+    forgotten = {
+        SOURCE.sub("", line) for line in git.deleted_lines(repo, base, MEMORY_DIRS) if DATE.match(line)
+    }
+    for path, numbers in added.items():
+        for number in numbers:
+            line = texts[path][number - 1] if path in texts else ""
+            if DATE.match(line) and SOURCE.sub("", line) in forgotten:
+                problems.append((path, number, FORGOTTEN))
+    return formatted(problems)
+
+
+def check_tree(
+    repo: Path, commit: str, branch: str, added: dict[str, set[int]], problems: list[Problem]
+) -> dict[str, list[str]]:
+    """Check every file in commit; return the memory files' lines."""
+    files = git.files(repo, commit)
+    texts = {
+        path: git.read(repo, commit, path).splitlines()
+        for path in files
+        if path.startswith(MEMORY_DIRS)
+    }
+    for path in files:
+        if not path.startswith("agents/"):
+            continue
+        if not AGENT_ID.fullmatch(path.removeprefix("agents/").removesuffix(".md")):
+            problems.append((path, 1, "registration is not at agents/<platform>/<name>.md → move it"))
+        if git.read(repo, commit, path).startswith("---\n"):
             problems.append(
                 (path, 1, "registration has frontmatter → remove it; the path is the agent-id")
             )
@@ -99,14 +119,6 @@ def check_pull_request(repo: Path, base: str, head: str, branch: str) -> list[st
                     (path, 1, f"an id or alias is also used by {other} → make it unique")
                 )
     names = set(owners)
-    forgotten = {
-        SOURCE.sub("", line) for line in git.deleted_lines(repo, base, MEMORY_DIRS) if DATE.match(line)
-    }
-    for path, numbers in added.items():
-        for number in numbers:
-            line = texts[path][number - 1] if path in texts else ""
-            if DATE.match(line) and SOURCE.sub("", line) in forgotten:
-                problems.append((path, number, FORGOTTEN))
     for path, lines in texts.items():
         for number, line in enumerate(lines, 1):
             if HIDDEN.search(line):
@@ -119,6 +131,10 @@ def check_pull_request(repo: Path, base: str, head: str, branch: str) -> list[st
                     )
                 )
         check_body(path, lines, branch, added.get(path, set()), names, problems)
+    return texts
+
+
+def formatted(problems: list[Problem]) -> list[str]:
     return [
         f"{path}:{line} {message}" if path else message for path, line, message in sorted(problems)
     ]
