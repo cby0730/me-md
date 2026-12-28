@@ -37,3 +37,21 @@ def changed_paths(repo: Path, base: str, head: str) -> list[str]:
     """Paths the branch added, changed or deleted since it left base."""
     diff = git(repo, "diff", "--name-only", "--no-renames", "-z", f"{base}...{head}")
     return diff.split("\0")[:-1]
+
+
+def deleted_lines(repo: Path, commit: str, paths: tuple[str, ...]) -> set[str]:
+    """Every line ever deleted under paths in the history of commit."""
+    deleted = set()
+    in_hunk = False
+    log = git(
+        repo, "log", "--patch", "--unified=0", "--no-renames", "--diff-merges=first-parent",
+        "--format=", commit, "--", *paths,
+    )
+    for line in log.splitlines():
+        if line.startswith("diff --git "):
+            in_hunk = False
+        elif line.startswith("@@ "):
+            in_hunk = True
+        elif in_hunk and line.startswith("-"):
+            deleted.add(line[1:])
+    return deleted

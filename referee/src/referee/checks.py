@@ -30,6 +30,11 @@ LINK = re.compile(r"\[\[([^\[\]]*)\]\]")
 
 Problem = tuple[str, int, str]
 
+FORGOTTEN = (
+    "fact was deleted from main → if it came from your native memory, remove it here and there;"
+    " if the user just asked to remember it, date it today and put the original time in the content"
+)
+
 
 def check_pull_request(repo: Path, base: str, head: str, branch: str) -> list[str]:
     added = git.added_lines(repo, base, head)
@@ -94,6 +99,14 @@ def check_pull_request(repo: Path, base: str, head: str, branch: str) -> list[st
                     (path, 1, f"an id or alias is also used by {other} → make it unique")
                 )
     names = set(owners)
+    forgotten = {
+        SOURCE.sub("", line) for line in git.deleted_lines(repo, base, MEMORY_DIRS) if DATE.match(line)
+    }
+    for path, numbers in added.items():
+        for number in numbers:
+            line = texts[path][number - 1] if path in texts else ""
+            if DATE.match(line) and SOURCE.sub("", line) in forgotten:
+                problems.append((path, number, FORGOTTEN))
     for path, lines in texts.items():
         for number, line in enumerate(lines, 1):
             if HIDDEN.search(line):
