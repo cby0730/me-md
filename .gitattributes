@@ -1,0 +1,6 @@
+self/** merge=union
+people/** merge=union
+orgs/** merge=union
+workstreams/** merge=union
+journal/** merge=union
+notes/** merge=union

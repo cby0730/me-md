@@ -1,10 +1,28 @@
+import os
 import subprocess
 from pathlib import Path
+
+IDENTITY = {
+    f"GIT_{role}_{field}": value
+    for role in ("AUTHOR", "COMMITTER")
+    for field, value in (
+        ("NAME", "github-actions[bot]"),
+        ("EMAIL", "41898282+github-actions[bot]@users.noreply.github.com"),
+    )
+}
 
 
 def git(repo: Path, *args: str) -> str:
     return subprocess.run(
         ["git", *args], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout
+
+
+def commit_as_referee(repo: Path, *args: str) -> str:
+    """Run a committing git command as the Referee, whatever the caller's identity."""
+    return subprocess.run(
+        ["git", *args], cwd=repo, check=True, capture_output=True, text=True,
+        env={**os.environ, **IDENTITY},
     ).stdout
 
 

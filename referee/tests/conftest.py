@@ -3,6 +3,8 @@ from pathlib import Path
 
 import pytest
 
+TEMPLATE = Path(__file__).parents[2]
+
 PROFILE = """---
 id: profile
 type: self
@@ -73,6 +75,7 @@ def vault(tmp_path: Path, isolated_git: None) -> Vault:
             "self/profile.md": PROFILE,
             "people/father.md": FATHER,
             "agents/muse/default.md": "Muse on Meta AI.\n",
+            ".gitattributes": (TEMPLATE / ".gitattributes").read_text(),
         }
     )
     return v
