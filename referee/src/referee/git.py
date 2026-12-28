@@ -1,0 +1,33 @@
+import subprocess
+from pathlib import Path
+
+
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout
+
+
+def files(repo: Path, commit: str) -> list[str]:
+    return git(repo, "ls-tree", "-r", "--name-only", "-z", commit).split("\0")[:-1]
+
+
+def read(repo: Path, commit: str, path: str) -> str:
+    return git(repo, "show", f"{commit}:{path}")
+
+
+def added_lines(repo: Path, base: str, head: str) -> dict[str, set[int]]:
+    """Line numbers in head that the branch added since it left base."""
+    added: dict[str, set[int]] = {}
+    path = ""
+    number = 0
+    diff = git(repo, "diff", "--unified=0", "--no-renames", f"{base}...{head}")
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            path = line.removeprefix("+++ b/")
+        elif line.startswith("@@ "):
+            number = int(line.split("+")[1].split(",")[0].split(" ")[0])
+        elif line.startswith("+"):
+            added.setdefault(path, set()).add(number)
+            number += 1
+    return added

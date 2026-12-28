@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "me-md entity frontmatter",
+  "directories": {
+    "self": "self/",
+    "person": "people/",
+    "org": "orgs/",
+    "workstream": "workstreams/",
+    "note": "notes/"
+  },
+  "type": "object",
+  "required": ["id", "type"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+    "type": {"enum": ["self", "person", "org", "workstream", "note"]},
+    "aliases": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "summary": {"type": "string"}
+  }
+}
