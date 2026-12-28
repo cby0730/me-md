@@ -31,3 +31,9 @@ def added_lines(repo: Path, base: str, head: str) -> dict[str, set[int]]:
             added.setdefault(path, set()).add(number)
             number += 1
     return added
+
+
+def changed_paths(repo: Path, base: str, head: str) -> list[str]:
+    """Paths the branch added, changed or deleted since it left base."""
+    diff = git(repo, "diff", "--name-only", "--no-renames", "-z", f"{base}...{head}")
+    return diff.split("\0")[:-1]

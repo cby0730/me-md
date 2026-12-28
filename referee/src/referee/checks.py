@@ -20,6 +20,7 @@ yaml = YAML(typ="safe", pure=True)
 
 MEMORY_DIRS = ("self/", "people/", "orgs/", "workstreams/", "journal/", "notes/")
 DATE = re.compile(r"- (\d{4}(?:-\d{2}(?:-\d{2})?)?) ")
+AGENT_ID = re.compile(r"[a-z0-9-]+/[a-z0-9-]+")
 SOURCE = re.compile(r" #src/([a-z0-9-]+/[a-z0-9-]+)$")
 
 
@@ -32,12 +33,50 @@ Problem = tuple[str, int, str]
 
 def check_pull_request(repo: Path, base: str, head: str, branch: str) -> list[str]:
     added = git.added_lines(repo, base, head)
+    head_files = git.files(repo, head)
     texts = {
         path: git.read(repo, head, path).splitlines()
-        for path in git.files(repo, head)
+        for path in head_files
         if path.startswith(MEMORY_DIRS)
     }
     problems: list[Problem] = []
+    if not AGENT_ID.fullmatch(branch):
+        problems.append(
+            (
+                "",
+                0,
+                f"branch {branch} is not an agent-id <platform>/<name> in lowercase kebab-case"
+                " → push to a branch named after your agent-id",
+            )
+        )
+    elif branch.startswith("me-md/"):
+        problems.append(
+            ("", 0, f"branch {branch} uses the reserved platform me-md → use your platform's name")
+        )
+    elif f"agents/{branch}.md" not in head_files:
+        problems.append(
+            (
+                "",
+                0,
+                f"branch {branch} is not a registered agent"
+                f" → add agents/{branch}.md in this pull request",
+            )
+        )
+    for path in git.changed_paths(repo, base, head):
+        if not may_change(path, branch):
+            problems.append(
+                (
+                    path,
+                    1,
+                    f"an agent may change only memory folders, skills/<name>/ and agents/{branch}.md"
+                    " → undo this change",
+                )
+            )
+    for path in head_files:
+        if path.startswith("agents/") and git.read(repo, head, path).startswith("---\n"):
+            problems.append(
+                (path, 1, "registration has frontmatter → remove it; the path is the agent-id")
+            )
     frontmatters = {}
     for path, lines in texts.items():
         if path.startswith(ENTITY_DIRS):
@@ -67,7 +106,9 @@ def check_pull_request(repo: Path, base: str, head: str, branch: str) -> list[st
                     )
                 )
         check_body(path, lines, branch, added.get(path, set()), names, problems)
-    return [f"{path}:{line} {message}" for path, line, message in sorted(problems)]
+    return [
+        f"{path}:{line} {message}" if path else message for path, line, message in sorted(problems)
+    ]
 
 
 def check_frontmatter(path: str, lines: list[str], problems: list[Problem]) -> dict | None:
@@ -157,6 +198,13 @@ def check_body(
             problems.append(
                 (path, number, "a link matches no id or alias → fix the link or add the entity")
             )
+
+
+def may_change(path: str, branch: str) -> bool:
+    if path.startswith(MEMORY_DIRS) or path == f"agents/{branch}.md":
+        return True
+    parts = path.split("/")
+    return parts[0] == "skills" and len(parts) > 2 and parts[1] != "me-md"
 
 
 def is_real_date(text: str) -> bool:
