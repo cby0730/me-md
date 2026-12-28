@@ -94,3 +94,28 @@ def test_registration_has_no_frontmatter(vault: Vault) -> None:
     assert check_pull_request(vault.path, base, head, "muse/default") == [
         "agents/muse/default.md:1 registration has frontmatter → remove it; the path is the agent-id"
     ]
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["people/photo.jpg", "people/family/mom.md", "notes/todo.txt"],
+)
+def test_entity_folders_hold_only_id_md_files(vault: Vault, path: str) -> None:
+    base = vault.main
+    head = vault.commit({path: b"\x89PNG\r\n\x1a\n\x00\xff"}, "muse/default")
+
+    assert check_pull_request(vault.path, base, head, "muse/default") == [
+        f"{path}:1 memory folders hold only <folder>/<id>.md → move or delete it"
+    ]
+
+
+def test_journal_holds_only_day_files(vault: Vault) -> None:
+    base = vault.main
+    head = vault.commit({"journal/2026/photo.jpg": b"\x89PNG\x00\xff"}, "muse/default")
+
+    assert check_pull_request(vault.path, base, head, "muse/default") == [
+        (
+            "journal/2026/photo.jpg:1 journal file is not named journal/YYYY/YYYY-MM-DD.md"
+            " → rename it"
+        )
+    ]

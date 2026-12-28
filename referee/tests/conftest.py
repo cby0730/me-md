@@ -30,7 +30,7 @@ class Vault:
             ["git", *args], cwd=self.path, check=True, capture_output=True, text=True
         ).stdout.strip()
 
-    def commit(self, files: dict[str, str | None], branch: str = "main") -> str:
+    def commit(self, files: dict[str, str | bytes | None], branch: str = "main") -> str:
         """Commit file contents (None deletes) on branch, creating it from main."""
         if branch != "main":
             if not self.git("branch", "--list", branch):
@@ -42,7 +42,10 @@ class Vault:
                 file.unlink()
                 continue
             file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(text)
+            if isinstance(text, bytes):
+                file.write_bytes(text)
+            else:
+                file.write_text(text)
         self.git("add", "--all")
         self.git("commit", "--quiet", "--message", "test")
         sha = self.git("rev-parse", "HEAD")

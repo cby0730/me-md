@@ -28,6 +28,7 @@ SOURCE = re.compile(r" #src/([a-z0-9-]+/[a-z0-9-]+)$")
 
 
 HIDDEN = re.compile("<!--|[\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
+ENTITY_PATH = re.compile(r"[a-z]+/[^/]+\.md")
 JOURNAL = re.compile(r"journal/(\d{4})/(\1-\d{2}-\d{2})\.md")
 LINK = re.compile(r"\[\[([^\[\]]*)\]\]")
 
@@ -107,11 +108,32 @@ def check_tree(
 ) -> dict[str, list[str]]:
     """Check every file in commit; return the memory files' lines."""
     files = git.files(repo, commit)
-    texts = {
-        path: git.read(repo, commit, path).splitlines()
-        for path in files
-        if path.startswith(MEMORY_DIRS)
-    }
+    texts = {}
+    for path in files:
+        if path.startswith("journal/"):
+            named = JOURNAL.fullmatch(path)
+            if not (named and is_real_date(named[2])):
+                problems.append(
+                    (
+                        path,
+                        1,
+                        "journal file is not named journal/YYYY/YYYY-MM-DD.md → rename it",
+                    )
+                )
+                continue
+        elif path.startswith(ENTITY_DIRS):
+            if not ENTITY_PATH.fullmatch(path):
+                problems.append(
+                    (
+                        path,
+                        1,
+                        "memory folders hold only <folder>/<id>.md → move or delete it",
+                    )
+                )
+                continue
+        else:
+            continue
+        texts[path] = git.read(repo, commit, path).splitlines()
     for path in files:
         if not path.startswith("agents/"):
             continue
@@ -236,21 +258,9 @@ def check_body(
     names: set[str],
     problems: list[Problem],
 ) -> None:
-    journal_day = None
-    start = body_start(lines)
-    if path.startswith("journal/"):
-        start = 0
-        named = JOURNAL.fullmatch(path)
-        if named and is_real_date(named[2]):
-            journal_day = named[2]
-        else:
-            problems.append(
-                (
-                    path,
-                    1,
-                    "journal file is not named journal/YYYY/YYYY-MM-DD.md → rename it",
-                )
-            )
+    journal = path.startswith("journal/")
+    journal_day = path.rsplit("/", 1)[-1].removesuffix(".md") if journal else None
+    start = 0 if journal else body_start(lines)
     seen: dict[str, int] = {}
     for number, line in enumerate(lines[start:], start + 1):
         if not line.strip():
