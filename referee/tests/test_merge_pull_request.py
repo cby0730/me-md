@@ -25,12 +25,18 @@ def test_facts_appended_to_the_same_file_meanwhile_are_both_kept(vault: Vault) -
     merged = merge_pull_request(vault.path, base, head, "muse/default")
 
     assert isinstance(merged, str), merged
-    assert vault.git("show", f"{merged}:people/father.md") == (FATHER + chess + TEA).strip()
+    assert (
+        vault.git("show", f"{merged}:people/father.md")
+        == (FATHER + chess + TEA).strip()
+    )
 
 
 def test_failing_pull_request_is_not_merged(vault: Vault) -> None:
     base = vault.main
-    head = vault.commit({"people/father.md": FATHER + "- Likes oolong tea #src/muse/default\n"}, "muse/default")
+    head = vault.commit(
+        {"people/father.md": FATHER + "- Likes oolong tea #src/muse/default\n"},
+        "muse/default",
+    )
 
     assert merge_pull_request(vault.path, base, head, "muse/default") == [
         "people/father.md:7 fact missing date → start it with YYYY, YYYY-MM or YYYY-MM-DD"
@@ -42,14 +48,21 @@ def test_fact_revived_by_the_union_merge_blocks_it(vault: Vault) -> None:
     chess = "- 2026-04 Plays chess #src/muse/default\n"
     vault.commit({"people/father.md": FATHER + cello + chess})
     head = vault.commit(
-        {"people/father.md": FATHER + cello + chess.replace("chess", "chess on Sundays")}, "muse/default"
+        {
+            "people/father.md": FATHER
+            + cello
+            + chess.replace("chess", "chess on Sundays")
+        },
+        "muse/default",
     )
     base = vault.commit({"people/father.md": FATHER + chess})
 
     assert merge_pull_request(vault.path, base, head, "muse/default") == [
-        "people/father.md:8 fact was deleted from main → if it came from your native memory, remove it"
-        " here and there; if the user just asked to remember it, date it today and put the original"
-        " time in the content"
+        (
+            "people/father.md:8 fact was deleted from main → if it came from your native memory, remove it"
+            " here and there; if the user just asked to remember it, date it today and put the original"
+            " time in the content"
+        )
     ]
 
 
@@ -66,7 +79,9 @@ def test_conflict_outside_fact_files_is_reported(vault: Vault) -> None:
 def test_merge_commit_regenerates_the_index(vault: Vault) -> None:
     base = vault.main
     head = vault.commit(
-        {"people/mother.md": "---\nid: mother\ntype: person\naliases: [Mom, Mama]\nsummary: Nurse\n---\n"},
+        {
+            "people/mother.md": "---\nid: mother\ntype: person\naliases: [Mom, Mama]\nsummary: Nurse\n---\n"
+        },
         "muse/default",
     )
 
@@ -97,6 +112,7 @@ def test_index_escapes_pipes_and_line_breaks(vault: Vault) -> None:
     merged = merge_pull_request(vault.path, base, head, "muse/default")
 
     assert isinstance(merged, str), merged
-    assert r"| people/mother.md | mother | person | A\|B | Nurse \| retired in Tainan |" in vault.git(
-        "show", f"{merged}:INDEX.md"
-    ).splitlines()
+    assert (
+        r"| people/mother.md | mother | person | A\|B | Nurse \| retired in Tainan |"
+        in vault.git("show", f"{merged}:INDEX.md").splitlines()
+    )

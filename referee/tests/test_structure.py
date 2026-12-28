@@ -4,14 +4,18 @@ from conftest import FATHER, Vault
 from referee import check_pull_request
 
 
-@pytest.mark.parametrize("branch", ["muse", "Muse/default", "muse/default/extra", "muse/HEAD"])
+@pytest.mark.parametrize(
+    "branch", ["muse", "Muse/default", "muse/default/extra", "muse/HEAD"]
+)
 def test_branch_must_be_an_agent_id(vault: Vault, branch: str) -> None:
     base = vault.main
     head = vault.commit({"people/father.md": FATHER + "\n"}, "agent")
 
     assert check_pull_request(vault.path, base, head, branch) == [
-        f"branch {branch} is not an agent-id <platform>/<name> in lowercase kebab-case"
-        " → push to a branch named after your agent-id"
+        (
+            f"branch {branch} is not an agent-id <platform>/<name> in lowercase kebab-case"
+            " → push to a branch named after your agent-id"
+        )
     ]
 
 
@@ -53,20 +57,27 @@ def test_platform_me_md_is_reserved(vault: Vault) -> None:
         "people.md",
     ],
 )
-def test_branch_may_change_only_memory_skills_and_its_registration(vault: Vault, path: str) -> None:
+def test_branch_may_change_only_memory_skills_and_its_registration(
+    vault: Vault, path: str
+) -> None:
     base = vault.main
     head = vault.commit({path: "x\n"}, "muse/default")
 
     assert check_pull_request(vault.path, base, head, "muse/default") == [
-        f"{path}:1 an agent may change only memory folders, skills/<name>/ and agents/muse/default.md"
-        " → undo this change"
+        (
+            f"{path}:1 an agent may change only memory folders, skills/<name>/ and agents/muse/default.md"
+            " → undo this change"
+        )
     ]
 
 
 def test_branch_may_change_user_skills_and_its_registration(vault: Vault) -> None:
     base = vault.main
     head = vault.commit(
-        {"skills/cooking/SKILL.md": "x\n", "agents/muse/default.md": "Muse, renamed.\n"},
+        {
+            "skills/cooking/SKILL.md": "x\n",
+            "agents/muse/default.md": "Muse, renamed.\n",
+        },
         "muse/default",
     )
 
@@ -76,7 +87,8 @@ def test_branch_may_change_user_skills_and_its_registration(vault: Vault) -> Non
 def test_registration_has_no_frontmatter(vault: Vault) -> None:
     base = vault.main
     head = vault.commit(
-        {"agents/muse/default.md": "---\nid: muse/default\n---\nMuse on Meta AI.\n"}, "muse/default"
+        {"agents/muse/default.md": "---\nid: muse/default\n---\nMuse on Meta AI.\n"},
+        "muse/default",
     )
 
     assert check_pull_request(vault.path, base, head, "muse/default") == [

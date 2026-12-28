@@ -21,11 +21,17 @@ def test_direct_push_with_a_broken_fact_is_reported(vault: Vault) -> None:
 
     problems, _ = check_main(vault.path)
 
-    assert problems == ["people/father.md:7 fact missing source tag → add #src/<platform>/<name>"]
+    assert problems == [
+        "people/father.md:7 fact missing source tag → add #src/<platform>/<name>"
+    ]
 
 
-def test_broken_frontmatter_on_main_is_reported_and_left_out_of_the_index(vault: Vault) -> None:
-    vault.commit({"people/father.md": FATHER.replace("aliases: [Dad]", "aliases: [Dad")})
+def test_broken_frontmatter_on_main_is_reported_and_left_out_of_the_index(
+    vault: Vault,
+) -> None:
+    vault.commit(
+        {"people/father.md": FATHER.replace("aliases: [Dad]", "aliases: [Dad")}
+    )
 
     assert check_main(vault.path) == (
         ["people/father.md:4 frontmatter is not valid YAML → fix the syntax"],
@@ -34,7 +40,13 @@ def test_broken_frontmatter_on_main_is_reported_and_left_out_of_the_index(vault:
 
 
 def test_registration_path_must_be_an_agent_id(vault: Vault) -> None:
-    vault.commit({"agents/muse.md": "x\n", "agents/Grok/default.md": "x\n", "agents/a/b/c.md": "x\n"})
+    vault.commit(
+        {
+            "agents/muse.md": "x\n",
+            "agents/Grok/default.md": "x\n",
+            "agents/a/b/c.md": "x\n",
+        }
+    )
 
     problems, _ = check_main(vault.path)
 

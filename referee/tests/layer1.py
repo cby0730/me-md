@@ -59,7 +59,10 @@ class Agent:
 
 def referee(*args: str | Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "referee", *map(str, args)], capture_output=True, text=True
+        [sys.executable, "-m", "referee", *map(str, args)],
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 
@@ -74,9 +77,17 @@ def run_pull_request(origin: Path, runner: Path, branch: str, head: str) -> list
         merged = result.stdout.strip()
         git(runner, "push", "--quiet", "origin", f"{merged}:refs/heads/main")
         subprocess.run(
-            ["git", "push", "--quiet", f"--force-with-lease=refs/heads/{branch}:{head}",
-             "origin", f":refs/heads/{branch}"],
-            cwd=runner, capture_output=True,
+            [
+                "git",
+                "push",
+                "--quiet",
+                f"--force-with-lease=refs/heads/{branch}:{head}",
+                "origin",
+                f":refs/heads/{branch}",
+            ],
+            cwd=runner,
+            capture_output=True,
+            check=False,
         )
         return []
     finally:

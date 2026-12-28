@@ -68,7 +68,9 @@ def isolated_git(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 def vault(tmp_path: Path, isolated_git: None) -> Vault:
     path = tmp_path / "vault"
     path.mkdir()
-    subprocess.run(["git", "init", "--quiet", "--initial-branch", "main"], cwd=path, check=True)
+    subprocess.run(
+        ["git", "init", "--quiet", "--initial-branch", "main"], cwd=path, check=True
+    )
     v = Vault(path)
     v.commit(
         {

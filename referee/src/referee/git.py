@@ -21,7 +21,11 @@ def git(repo: Path, *args: str) -> str:
 def commit_as_referee(repo: Path, *args: str) -> str:
     """Run a committing git command as the Referee, whatever the caller's identity."""
     return subprocess.run(
-        ["git", *args], cwd=repo, check=True, capture_output=True, text=True,
+        ["git", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
         env={**os.environ, **IDENTITY},
     ).stdout
 
@@ -62,8 +66,17 @@ def deleted_lines(repo: Path, commit: str, paths: tuple[str, ...]) -> set[str]:
     deleted = set()
     in_hunk = False
     log = git(
-        repo, "log", "--first-parent", "--patch", "--unified=0", "--no-renames", "--diff-merges=first-parent",
-        "--format=", commit, "--", *paths,
+        repo,
+        "log",
+        "--first-parent",
+        "--patch",
+        "--unified=0",
+        "--no-renames",
+        "--diff-merges=first-parent",
+        "--format=",
+        commit,
+        "--",
+        *paths,
     )
     for line in log.splitlines():
         if line.startswith("diff --git "):

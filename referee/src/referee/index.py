@@ -15,12 +15,16 @@ def render_index(repo: Path, commit: str) -> str:
     for path in sorted(git.files(repo, commit)):
         if not path.startswith(ENTITY_DIRS):
             continue
-        frontmatter = check_frontmatter(path, git.read(repo, commit, path).splitlines(), [])
+        frontmatter = check_frontmatter(
+            path, git.read(repo, commit, path).splitlines(), []
+        )
         if not frontmatter:
             continue
         aliases = cell(", ".join(frontmatter.get("aliases", [])))
         summary = cell(frontmatter.get("summary", ""))
-        rows.append(f"| {path} | {frontmatter['id']} | {frontmatter['type']} | {aliases} | {summary} |\n")
+        rows.append(
+            f"| {path} | {frontmatter['id']} | {frontmatter['type']} | {aliases} | {summary} |\n"
+        )
     return HEADER + "".join(rows)
 
 
