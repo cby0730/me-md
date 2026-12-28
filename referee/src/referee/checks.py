@@ -1,5 +1,6 @@
 import json
 import re
+import subprocess
 from datetime import date
 from importlib import resources
 from pathlib import Path
@@ -13,7 +14,7 @@ from skills_ref.errors import ParseError
 from skills_ref.parser import parse_frontmatter
 from skills_ref.validator import validate_metadata
 
-from referee import git
+from referee import git, tools
 
 SCHEMA = json.loads(
     resources.files("referee").joinpath("entity.schema.json").read_text()
@@ -99,7 +100,44 @@ def check_pull_request(repo: Path, base: str, head: str, branch: str) -> list[st
             line = texts[path][number - 1] if path in texts else ""
             if DATE.match(line) and SOURCE.sub("", line) in forgotten:
                 problems.append((path, number, FORGOTTEN))
+    for secret in find_secrets(repo, f"{base}..{head}"):
+        problems.append(
+            (
+                secret["File"],
+                secret["StartLine"],
+                (
+                    f"a secret ({secret['RuleID']}) is in commit {secret['Commit'][:7]}"
+                    " → rewrite your branch without it and ask the user to revoke it"
+                ),
+            )
+        )
     return formatted(problems)
+
+
+def find_secrets(repo: Path, log_opts: str) -> list[dict[str, Any]]:
+    """gitleaks findings, with the secrets themselves redacted."""
+    report = subprocess.run(
+        [
+            str(tools.gitleaks()),
+            "git",
+            "--log-opts",
+            log_opts,
+            "--redact",
+            "--no-banner",
+            "--exit-code",
+            "0",
+            "--report-format",
+            "json",
+            "--report-path",
+            "-",
+            str(repo),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    findings: list[dict[str, Any]] = json.loads(report)
+    return findings
 
 
 def check_tree(
