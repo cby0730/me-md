@@ -49,3 +49,17 @@ def test_main_writes_the_index_into_the_working_tree(vault: Vault) -> None:
         "| people/father.md | father | person | Dad |  |"
         in (vault.path / "INDEX.md").read_text()
     )
+
+
+def test_pr_passes_the_upstream_on(vault: Vault) -> None:
+    base = vault.main
+    head = vault.commit({"ME_MD_VERSION": "v0.1.0\n"}, "me-md/update")
+
+    result = referee(
+        "pr", "--upstream", "/nonexistent", vault.path, base, head, "me-md/update"
+    )
+
+    assert (result.returncode, result.stdout) == (
+        1,
+        "ME_MD_VERSION:1 is not one line 'vMAJOR.MINOR.PATCH <40-hex commit SHA>' → fix it\n",
+    )

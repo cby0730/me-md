@@ -43,7 +43,7 @@ class Vault:
         for name, text in files.items():
             file = self.path / name
             if text is None:
-                file.unlink()
+                file.unlink(missing_ok=True)
                 continue
             file.parent.mkdir(parents=True, exist_ok=True)
             if isinstance(text, bytes):

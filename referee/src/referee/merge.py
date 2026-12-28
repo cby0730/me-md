@@ -8,10 +8,10 @@ from referee.index import render_index
 
 
 def merge_pull_request(
-    repo: Path, base: str, head: str, branch: str
+    repo: Path, base: str, head: str, branch: str, upstream: str | None = None
 ) -> str | list[str]:
     """Merge head into base and return the merge commit, or the problems that block it."""
-    problems = check_pull_request(repo, base, head, branch)
+    problems = check_pull_request(repo, base, head, branch, upstream)
     if problems:
         return problems
     with tempfile.TemporaryDirectory() as tmp:
@@ -36,7 +36,11 @@ def merge_pull_request(
                     )
                 ]
             problems = check_pull_request(
-                repo, base, git.git(worktree, "rev-parse", "HEAD").strip(), branch
+                repo,
+                base,
+                git.git(worktree, "rev-parse", "HEAD").strip(),
+                branch,
+                upstream,
             )
             if problems:
                 return problems
