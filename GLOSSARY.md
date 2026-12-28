@@ -49,5 +49,5 @@ Moving a **Vault** to a newer **me-md** version, with the user's consent.
 _Avoid_: sync, upgrade
 
 **Native memory**:
-An AI assistant's own built-in memory, such as MEMORY.md or saved memories. It is not a source of truth; where it disagrees with the **Vault**, the **Vault** wins. Skill copies installed on a **Platform** relate to the **Vault**'s skills the same way.
+An **Agent**'s own built-in memory, such as MEMORY.md or saved memories. It is not a source of truth; where it disagrees with the **Vault**, the **Vault** wins. Skill copies installed on a **Platform** relate to the **Vault**'s skills the same way.
 _Avoid_: bot memory
