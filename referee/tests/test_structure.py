@@ -1,5 +1,5 @@
 import pytest
-from conftest import FATHER, Vault
+from conftest import COOKING, FATHER, Vault
 
 from referee import check_pull_request
 
@@ -61,7 +61,12 @@ def test_branch_may_change_only_memory_skills_and_its_registration(
     vault: Vault, path: str
 ) -> None:
     base = vault.main
-    head = vault.commit({path: "x\n"}, "muse/default")
+    text = (
+        "---\nname: me-md\ndescription: Memory.\n---\n"
+        if path.startswith("skills/")
+        else "x\n"
+    )
+    head = vault.commit({path: text}, "muse/default")
 
     assert check_pull_request(vault.path, base, head, "muse/default") == [
         (
@@ -75,7 +80,7 @@ def test_branch_may_change_user_skills_and_its_registration(vault: Vault) -> Non
     base = vault.main
     head = vault.commit(
         {
-            "skills/cooking/SKILL.md": "x\n",
+            "skills/cooking/SKILL.md": COOKING,
             "agents/muse/default.md": "Muse, renamed.\n",
         },
         "muse/default",

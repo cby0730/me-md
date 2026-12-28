@@ -9,6 +9,9 @@ import fastjsonschema
 from ruamel.yaml import YAML
 from ruamel.yaml.constructor import DuplicateKeyError
 from ruamel.yaml.error import MarkedYAMLError
+from skills_ref.errors import ParseError
+from skills_ref.parser import parse_frontmatter
+from skills_ref.validator import validate_metadata
 
 from referee import git
 
@@ -151,6 +154,21 @@ def check_tree(
                     path,
                     1,
                     "registration has frontmatter → remove it; the path is the agent-id",
+                )
+            )
+    for skill in sorted(
+        {
+            path.split("/")[1]
+            for path in files
+            if path.count("/") >= 2 and path.startswith("skills/")
+        }
+    ):
+        for error in check_skill(repo, commit, skill, files):
+            problems.append(
+                (
+                    f"skills/{skill}/SKILL.md",
+                    1,
+                    f"{error} → fix it to follow the Agent Skills format",
                 )
             )
     frontmatters = {}
@@ -325,6 +343,19 @@ def check_body(
                     "a link matches no id or alias → fix the link or add the entity",
                 )
             )
+
+
+def check_skill(repo: Path, commit: str, skill: str, files: list[str]) -> list[str]:
+    """The Agent Skills reference validator's errors for skills/<skill>/."""
+    path = f"skills/{skill}/SKILL.md"
+    if path not in files:
+        return ["Missing required file: SKILL.md"]
+    try:
+        metadata, _ = parse_frontmatter(git.read(repo, commit, path))
+    except ParseError as error:
+        return [str(error)]
+    errors: list[str] = validate_metadata(metadata, Path(skill))
+    return errors
 
 
 def may_change(path: str, branch: str) -> bool:
