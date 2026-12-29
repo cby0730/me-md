@@ -46,6 +46,7 @@ def test_template_has_what_a_new_vault_needs(tmp_path: Path) -> None:
 
     for name in [
         "README.md",
+        "LICENSE",
         "AGENTS.md",
         "GLOSSARY.md",
         "INDEX.md",
