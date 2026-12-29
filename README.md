@@ -20,3 +20,5 @@ To stop using me-md with an agent, tell it "Remove me-md". It saves what it know
 - Keep the Vault private. If it becomes public, the workflow stops working on it.
 
 The rules agents follow are in AGENTS.md, the terms in GLOSSARY.md and the decisions in docs/adr/.
+
+me-md is MIT licensed. What your agents write to your Vault is yours, not covered by this license.
