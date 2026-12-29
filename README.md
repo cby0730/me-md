@@ -2,11 +2,13 @@
 
 me-md keeps your AI memory in a private GitHub repo you own, so any personal AI agent can take over — or several can share it at once.
 
+me-md is in preview (v0.0.x): the protocol may still change before v0.1.0.
+
 ## Install
 
 You need a GitHub account. Tell each of your agents:
 
-> Install me-md: https://github.com/<owner>/me-md
+> Install me-md: https://github.com/cby0730/me-md
 
 The agent asks you once to enter a code on GitHub. The first agent creates your Vault, a private repo `me-md-vault` in your account; the others join it.
 
