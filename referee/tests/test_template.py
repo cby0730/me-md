@@ -39,3 +39,18 @@ def test_template_is_a_green_vault_with_its_index(tmp_path: Path) -> None:
     assert problems == []
     assert (vault / "INDEX.md").read_text() == index
     assert "| self/profile.md | profile | self |  |  |" in index
+
+
+def test_template_has_what_a_new_vault_needs(tmp_path: Path) -> None:
+    vault = fresh_vault(tmp_path / "vault")
+
+    for name in [
+        "README.md",
+        "AGENTS.md",
+        "GLOSSARY.md",
+        "INDEX.md",
+        ".gitattributes",
+        "self/profile.md",
+        "skills/me-md/SKILL.md",
+    ]:
+        assert (vault / name).is_file(), name
