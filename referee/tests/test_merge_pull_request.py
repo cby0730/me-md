@@ -1,4 +1,4 @@
-from conftest import FATHER, Vault
+from conftest import COOKING, FATHER, Vault
 
 from referee import merge_pull_request
 
@@ -67,9 +67,11 @@ def test_fact_revived_by_the_union_merge_blocks_it(vault: Vault) -> None:
 
 
 def test_conflict_outside_fact_files_is_reported(vault: Vault) -> None:
-    vault.commit({"skills/cooking/SKILL.md": "Steam rice.\n"})
-    head = vault.commit({"skills/cooking/SKILL.md": "Boil rice.\n"}, "muse/default")
-    base = vault.commit({"skills/cooking/SKILL.md": "Fry rice.\n"})
+    vault.commit({"skills/cooking/SKILL.md": COOKING})
+    head = vault.commit(
+        {"skills/cooking/SKILL.md": COOKING.replace("Steam", "Boil")}, "muse/default"
+    )
+    base = vault.commit({"skills/cooking/SKILL.md": COOKING.replace("Steam", "Fry")})
 
     assert merge_pull_request(vault.path, base, head, "muse/default") == [
         "branch muse/default conflicts with main → merge main into your branch, resolve it and push again"

@@ -86,3 +86,11 @@ def deleted_lines(repo: Path, commit: str, paths: tuple[str, ...]) -> set[str]:
         elif in_hunk and line.startswith("-"):
             deleted.add(line[1:])
     return deleted
+
+
+def blobs(repo: Path, commit: str) -> dict[str, str]:
+    """Each file's blob id in commit; equal ids mean byte-equal contents."""
+    tree = git(repo, "ls-tree", "-r", "-z", commit).split("\0")[:-1]
+    return {
+        entry.split("\t", 1)[1]: entry.split("\t", 1)[0].split()[2] for entry in tree
+    }

@@ -20,6 +20,10 @@ aliases: [Dad]
 - 2025 Retired from teaching #src/muse/default
 """
 
+COOKING = (
+    "---\nname: cooking\ndescription: Recipes the user cooks often.\n---\nSteam rice.\n"
+)
+
 
 class Vault:
     def __init__(self, path: Path) -> None:
@@ -39,7 +43,7 @@ class Vault:
         for name, text in files.items():
             file = self.path / name
             if text is None:
-                file.unlink()
+                file.unlink(missing_ok=True)
                 continue
             file.parent.mkdir(parents=True, exist_ok=True)
             if isinstance(text, bytes):

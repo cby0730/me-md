@@ -1,0 +1,123 @@
+# The me-md shell (docs/adr/0004). It never changes: everything that may change is in
+# the Referee, downloaded from upstream at the version in main's ME_MD_VERSION.
+name: me-md
+
+on:
+  pull_request_target:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 4 * * *"
+
+permissions: {}
+
+jobs:
+  vault:
+    if: github.repository != 'cby0730/me-md' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: me-md
+      queue: max
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: https://github.com/cby0730/me-md.git
+      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+    steps:
+      - name: Stop if the Vault is public
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" != true ]; then
+            echo "::error::This Vault is public, so me-md has stopped. Make it private again: gh repo edit $GITHUB_REPOSITORY --visibility private"
+            exit 1
+          fi
+
+      - name: Fetch the Vault
+        run: |
+          git init --quiet vault
+          cd vault
+          git config "http.https://github.com/$GITHUB_REPOSITORY.git.extraheader" \
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --quiet origin +refs/heads/main:refs/remotes/origin/main ${HEAD_SHA:+"$HEAD_SHA"}
+
+      - name: Get the Referee
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          version=$(git -C vault show origin/main:ME_MD_VERSION) || fail "main has no ME_MD_VERSION → restore it from the last template update"
+          read -r tag sha rest <<< "$version" || true
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $sha =~ ^[0-9a-f]{40}$ && -z $rest ]] ||
+            fail "ME_MD_VERSION:1 is not one line 'vMAJOR.MINOR.PATCH <40-hex commit SHA>' → restore it from the last template update"
+          for commit in $(git -C vault rev-list --first-parent origin/main -- ME_MD_VERSION); do
+            read -r old _ <<< "$(git -C vault show "$commit:ME_MD_VERSION" 2>/dev/null)" || true
+            [[ $old =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+            [ "$(printf '%s\n' "$tag" "$old" | sort -V | tail -1)" = "$tag" ] ||
+              fail "ME_MD_VERSION:1 $tag is older than $old, which main used before → restore it from the last template update"
+          done
+          git init --quiet upstream
+          git -C upstream fetch --quiet --depth 1 --no-tags "$UPSTREAM" "+refs/tags/$tag:refs/tags/$tag" ||
+            fail "upstream has no tag $tag → restore ME_MD_VERSION from the last template update"
+          [ "$(git -C upstream rev-parse "refs/tags/$tag^{commit}")" = "$sha" ] ||
+            fail "upstream tag $tag points to another commit → restore ME_MD_VERSION from the last template update"
+          git -C upstream archive "$sha" referee | tar -x
+
+      - name: Check and merge the pull request
+        if: github.event_name == 'pull_request_target'
+        run: |
+          [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] ||
+            { echo "::error::the pull request comes from another repo → push your branch to the Vault and open the pull request from there"; exit 1; }
+          cd vault
+          for _ in 1 2 3; do
+            if ! merged=$(../referee/run --no-dev python -m referee merge --upstream "$UPSTREAM" . origin/main "$HEAD_SHA" "$BRANCH"); then
+              echo "$merged"
+              exit 1
+            fi
+            if git push --quiet origin "$merged:refs/heads/main"; then
+              git push --quiet --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH" ||
+                echo "$BRANCH has new commits, so it was kept → open a new pull request for them"
+              exit 0
+            fi
+            git fetch --quiet origin +refs/heads/main:refs/remotes/origin/main
+          done
+          echo "::error::main kept changing while merging → push to the branch again to retry"
+          exit 1
+
+      - name: Check main
+        if: github.event_name != 'pull_request_target'
+        run: |
+          cd vault
+          git checkout --quiet -B main origin/main
+          status=0
+          ../referee/run --no-dev python -m referee main . || status=$?
+          if ! git diff --quiet -- INDEX.md; then
+            git add INDEX.md
+            git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit --quiet -m "Update INDEX.md"
+            git push --quiet origin HEAD:refs/heads/main ||
+              echo "main changed while updating INDEX.md; the next run updates it"
+          fi
+          exit "$status"
+
+  template:
+    if: github.repository == 'cby0730/me-md' && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      GIT_AUTHOR_NAME: me-md test
+      GIT_AUTHOR_EMAIL: test@example.invalid
+      GIT_COMMITTER_NAME: me-md test
+      GIT_COMMITTER_EMAIL: test@example.invalid
+    steps:
+      - name: Test the Referee in this pull request
+        run: |
+          git init --quiet me-md
+          cd me-md
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$HEAD_SHA"
+          git checkout --quiet FETCH_HEAD
+          referee/run pytest -q

@@ -1,5 +1,6 @@
 import json
 import re
+import subprocess
 from datetime import date
 from importlib import resources
 from pathlib import Path
@@ -9,8 +10,11 @@ import fastjsonschema
 from ruamel.yaml import YAML
 from ruamel.yaml.constructor import DuplicateKeyError
 from ruamel.yaml.error import MarkedYAMLError
+from skills_ref.errors import ParseError
+from skills_ref.parser import parse_frontmatter
+from skills_ref.validator import validate_metadata
 
-from referee import git
+from referee import git, tools
 
 SCHEMA = json.loads(
     resources.files("referee").joinpath("entity.schema.json").read_text()
@@ -23,6 +27,8 @@ yaml = YAML(typ="safe", pure=True)
 
 MEMORY_DIRS = ("self/", "people/", "orgs/", "workstreams/", "journal/", "notes/")
 DATE = re.compile(r"- (\d{4}(?:-\d{2}(?:-\d{2})?)?) ")
+UPDATE_BRANCH = "me-md/update"
+VERSION = re.compile(r"(v\d+\.\d+\.\d+) ([0-9a-f]{40})\n?")
 AGENT_ID = re.compile(r"[a-z0-9-]+/[a-z0-9-]+")
 SOURCE = re.compile(r" #src/([a-z0-9-]+/[a-z0-9-]+)$")
 
@@ -40,8 +46,44 @@ FORGOTTEN = (
 )
 
 
-def check_pull_request(repo: Path, base: str, head: str, branch: str) -> list[str]:
+def check_pull_request(
+    repo: Path, base: str, head: str, branch: str, upstream: str | None = None
+) -> list[str]:
     problems: list[Problem] = []
+    if branch == UPDATE_BRANCH:
+        check_template_update(repo, base, head, upstream, problems)
+    else:
+        check_agent_branch(repo, base, head, branch, problems)
+    added = git.added_lines(repo, base, head)
+    texts = check_tree(repo, head, branch, added, problems)
+    forgotten = {
+        SOURCE.sub("", line)
+        for line in git.deleted_lines(repo, base, MEMORY_DIRS)
+        if DATE.match(line)
+    }
+    for path, numbers in added.items():
+        for number in numbers:
+            line = texts[path][number - 1] if path in texts else ""
+            if DATE.match(line) and SOURCE.sub("", line) in forgotten:
+                problems.append((path, number, FORGOTTEN))
+    for secret in find_secrets(repo, f"{base}..{head}"):
+        problems.append(
+            (
+                secret["File"],
+                secret["StartLine"],
+                (
+                    f"a secret ({secret['RuleID']}) is in commit {secret['Commit'][:7]}"
+                    " → rewrite your branch without it and ask the user to revoke it"
+                ),
+            )
+        )
+    return formatted(problems)
+
+
+def check_agent_branch(
+    repo: Path, base: str, head: str, branch: str, problems: list[Problem]
+) -> None:
+    """A registered agent's branch changes only what agents may change."""
     if not AGENT_ID.fullmatch(branch):
         problems.append(
             (
@@ -84,19 +126,137 @@ def check_pull_request(repo: Path, base: str, head: str, branch: str) -> list[st
                     ),
                 )
             )
-    added = git.added_lines(repo, base, head)
-    texts = check_tree(repo, head, branch, added, problems)
-    forgotten = {
-        SOURCE.sub("", line)
-        for line in git.deleted_lines(repo, base, MEMORY_DIRS)
-        if DATE.match(line)
+
+
+def check_template_update(
+    repo: Path, base: str, head: str, upstream: str | None, problems: list[Problem]
+) -> None:
+    """A template update makes the template files equal to the upstream release it names."""
+    for path in git.changed_paths(repo, base, head):
+        if not (is_template(path) or path == "ME_MD_VERSION"):
+            problems.append(
+                (
+                    path,
+                    1,
+                    (
+                        f"{UPDATE_BRANCH} may change only template files and ME_MD_VERSION"
+                        " → undo this change"
+                    ),
+                )
+            )
+    text = (
+        git.read(repo, head, "ME_MD_VERSION")
+        if "ME_MD_VERSION" in git.files(repo, head)
+        else ""
+    )
+    named = VERSION.fullmatch(text)
+    if not named:
+        problems.append(
+            (
+                "ME_MD_VERSION",
+                1,
+                "is not one line 'vMAJOR.MINOR.PATCH <40-hex commit SHA>' → fix it",
+            )
+        )
+        return
+    if upstream is None:
+        problems.append(
+            (
+                "",
+                0,
+                "a template update needs the upstream repo → run the Referee with --upstream",
+            )
+        )
+        return
+    tag, sha = named[1], named[2]
+    try:
+        git.git(
+            repo,
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            str(upstream),
+            f"+refs/tags/{tag}:refs/me-md/{tag}",
+        )
+    except subprocess.CalledProcessError:
+        problems.append(
+            ("ME_MD_VERSION", 1, f"upstream has no tag {tag} → name a released version")
+        )
+        return
+    if git.git(repo, "rev-parse", f"refs/me-md/{tag}^{{commit}}").strip() != sha:
+        problems.append(
+            (
+                "ME_MD_VERSION",
+                1,
+                f"upstream tag {tag} points to another commit → copy the tag's commit SHA",
+            )
+        )
+        return
+    if "ME_MD_VERSION" in git.files(repo, base):
+        current = git.read(repo, base, "ME_MD_VERSION").split()[0]
+        if release(tag) < release(current):
+            problems.append(
+                (
+                    "ME_MD_VERSION",
+                    1,
+                    f"{tag} is older than main's {current} → name a newer release",
+                )
+            )
+    released = {
+        p: b for p, b in git.blobs(repo, f"refs/me-md/{tag}").items() if is_template(p)
     }
-    for path, numbers in added.items():
-        for number in numbers:
-            line = texts[path][number - 1] if path in texts else ""
-            if DATE.match(line) and SOURCE.sub("", line) in forgotten:
-                problems.append((path, number, FORGOTTEN))
-    return formatted(problems)
+    ours = {p: b for p, b in git.blobs(repo, head).items() if is_template(p)}
+    for path in sorted(released.keys() | ours.keys()):
+        if path not in released:
+            problems.append((path, 1, f"is not in upstream {tag} → delete it"))
+        elif path not in ours:
+            problems.append(
+                (path, 1, f"is missing; upstream {tag} has it → add it from the tag")
+            )
+        elif released[path] != ours[path]:
+            problems.append(
+                (path, 1, f"differs from upstream {tag} → copy it from the tag")
+            )
+
+
+def is_template(path: str) -> bool:
+    """Whether path belongs to the template rather than to the user."""
+    user_skill = path.startswith("skills/") and not path.startswith("skills/me-md/")
+    return not (
+        path.startswith((*MEMORY_DIRS, "agents/"))
+        or user_skill
+        or path in ("INDEX.md", "ME_MD_VERSION")
+    )
+
+
+def release(tag: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in tag.removeprefix("v").split("."))
+
+
+def find_secrets(repo: Path, log_opts: str) -> list[dict[str, Any]]:
+    """gitleaks findings, with the secrets themselves redacted."""
+    report = subprocess.run(
+        [
+            str(tools.gitleaks()),
+            "git",
+            "--log-opts",
+            log_opts,
+            "--redact",
+            "--no-banner",
+            "--exit-code",
+            "0",
+            "--report-format",
+            "json",
+            "--report-path",
+            "-",
+            str(repo),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    findings: list[dict[str, Any]] = json.loads(report)
+    return findings
 
 
 def check_tree(
@@ -151,6 +311,21 @@ def check_tree(
                     path,
                     1,
                     "registration has frontmatter → remove it; the path is the agent-id",
+                )
+            )
+    for skill in sorted(
+        {
+            path.split("/")[1]
+            for path in files
+            if path.count("/") >= 2 and path.startswith("skills/")
+        }
+    ):
+        for error in check_skill(repo, commit, skill, files):
+            problems.append(
+                (
+                    f"skills/{skill}/SKILL.md",
+                    1,
+                    f"{error} → fix it to follow the Agent Skills format",
                 )
             )
     frontmatters = {}
@@ -325,6 +500,19 @@ def check_body(
                     "a link matches no id or alias → fix the link or add the entity",
                 )
             )
+
+
+def check_skill(repo: Path, commit: str, skill: str, files: list[str]) -> list[str]:
+    """The Agent Skills reference validator's errors for skills/<skill>/."""
+    path = f"skills/{skill}/SKILL.md"
+    if path not in files:
+        return ["Missing required file: SKILL.md"]
+    try:
+        metadata, _ = parse_frontmatter(git.read(repo, commit, path))
+    except ParseError as error:
+        return [str(error)]
+    errors: list[str] = validate_metadata(metadata, Path(skill))
+    return errors
 
 
 def may_change(path: str, branch: str) -> bool:

@@ -15,6 +15,7 @@ def main() -> int:
         sub = commands.add_parser(command, help=help)
         for name in ("repo", "base", "head", "branch"):
             sub.add_argument(name)
+        sub.add_argument("--upstream", help="public me-md repo, for template updates")
     commands.add_parser("main", help="check main and write INDEX.md").add_argument(
         "repo"
     )
@@ -24,10 +25,12 @@ def main() -> int:
         (Path(args.repo) / "INDEX.md").write_text(index)
     elif args.command == "pr":
         problems = check_pull_request(
-            Path(args.repo), args.base, args.head, args.branch
+            Path(args.repo), args.base, args.head, args.branch, args.upstream
         )
     else:
-        merged = merge_pull_request(Path(args.repo), args.base, args.head, args.branch)
+        merged = merge_pull_request(
+            Path(args.repo), args.base, args.head, args.branch, args.upstream
+        )
         if isinstance(merged, str):
             print(merged)
             return 0

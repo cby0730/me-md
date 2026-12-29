@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs a command in the Referee's locked environment on a machine without uv,
+# such as a GitHub runner: referee/run --no-dev python -m referee main <repo>
+set -eu
+uv_url=https://files.pythonhosted.org/packages/fa/b1/e01d6b8b1941530c1cac5553cbcfd3d28715afb18438032b7fe6a87f8dda/uv-0.13.14-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+uv_sha256=85c4e2d5f0523ada5960ac12795462083e0b5a28a32498637563704d7bff4632
+here=$(cd "$(dirname "$0")" && pwd)
+tools=$(mktemp -d)
+curl -fsSL -o "$tools/uv.whl" "$uv_url"
+echo "$uv_sha256  $tools/uv.whl" | sha256sum --check --quiet
+python3 -m zipfile -e "$tools/uv.whl" "$tools/uv"
+uv=$(find "$tools/uv" -path '*/scripts/uv')
+chmod +x "$uv"
+exec "$uv" run --quiet --frozen --project "$here" "$@"

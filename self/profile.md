@@ -1,0 +1,4 @@
+---
+id: profile
+type: self
+---
